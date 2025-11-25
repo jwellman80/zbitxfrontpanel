@@ -30,6 +30,7 @@ The procedure is as follows:
 #include <EEPROM.h>
 #include "zbitx.h"
 #include "free_font.h"
+#include "splash_image.h"
 
 TFT_eSPI tft = TFT_eSPI();  // Invoke custom library
 //static uint8_t waterfall[240*200]; //Very Arbitrary!
@@ -165,6 +166,16 @@ int16_t screen_text_width(char *text, uint8_t font){
 
 int16_t screen_text_height(uint8_t font){
   return tft.fontHeight(font);
+}
+
+void display_splash_image() {
+  // Display image filling entire screen (480x320)
+  tft.pushImage(0, 0, SPLASH_WIDTH, SPLASH_HEIGHT, splash_image);
+}
+
+void remove_splash_image() {
+  // set the background color. 
+  tft.fillScreen(SCREEN_BACKGROUND_COLOR);
 }
 
 void screen_pixel(int x, int y, uint16_t color){

@@ -30,6 +30,12 @@ unsigned long next_repeat_time = 0;
 unsigned int last_wheel_moved = 0;
 unsigned int wheel_count = 0;
 
+// Connection monitoring
+unsigned long last_data_received = 0;
+bool connection_active = false;
+bool splash_displayed = false;
+#define CONNECTION_TIMEOUT 5000  // 5 seconds without data = no connection
+
 int vfwd=0, vswr=0, vref = 0, vbatt=0;
 int wheel_move = 0;
 
@@ -145,6 +151,18 @@ void command_tokenize(char c){
     //cmd_p = cmd_label;
     cmd_in_label = true;
     cmd_in_field = true;
+    // Mark data received
+    last_data_received = now;
+    if (!connection_active) {
+      connection_active = true;
+      if (splash_displayed) {
+        splash_displayed = false;
+        // Clear screen and force full redraw of all fields
+		remove_splash_image();
+        field_clear_all();
+        field_init();
+      }
+    }
   }
   else if (c == COMMAND_END){
 		if (strlen(cmd_label)){
@@ -155,7 +173,7 @@ void command_tokenize(char c){
      		field_set(cmd_label, cmd_value, false);
 			if (!strcmp(cmd_label, "HIGH") || !strcmp(cmd_label, "LOW") || !strcmp(cmd_label, "PITCH")
 				|| !strcmp(cmd_label, "SPAN") || !strcmp(cmd_label, "MODE"))
-				set_bandwidth_strip();	
+				set_bandwidth_strip();
     }
     cmd_in_label = false;
     cmd_in_field = false;
@@ -283,9 +301,14 @@ struct field *ui_slice(){
   uint16_t x, y;
 	struct field *f_touched = NULL;
 
-	//check if messages need to be processed
+	//check if messages need to be processed (do this even if splash is displayed)
   while(q_length(&q_incoming))
     command_tokenize((char)q_read(&q_incoming));
+
+	// Don't draw UI if splash is displayed
+	if (splash_displayed) {
+		return NULL;
+	}
 	if (now > last_blink + BLINK_RATE){
 		field_blink(-1);
 		last_blink = now;
@@ -372,7 +395,15 @@ void setup() {
 	attachInterrupt(ENC_A, on_enc, CHANGE);
 	attachInterrupt(ENC_B, on_enc, CHANGE);
 
-	field_set("9", "zBitx firmware v1.07d\nWaiting for the zBitx to start...\n", false);
+	// Display splash image while waiting for connection
+	display_splash_image();
+	splash_displayed = true;
+	last_data_received = 0;
+	connection_active = false;
+	delay(100); // Brief delay to ensure image is displayed
+
+	// Don't set field text yet - let splash be visible
+	// field_set("9", "zBitx firmware v1.07d\nWaiting for the zBitx to start...\n", false);
 
 	if (digitalRead(ENC_S) == LOW)
 		reset_usb_boot(0,0); //invokes reset into bootloader mode
@@ -396,6 +427,17 @@ int count = 0;
 // the loop function runs over and over again forever
 void loop() {
 	now = millis();
+
+  // Check for connection timeout
+  if (connection_active && (now - last_data_received > CONNECTION_TIMEOUT)) {
+    connection_active = false;
+  }
+
+  // Display splash if no connection and not already displayed
+  if (!connection_active && !splash_displayed) {
+    display_splash_image();
+    splash_displayed = true;
+  }
 
   count++;
 //  if (count % 400)
